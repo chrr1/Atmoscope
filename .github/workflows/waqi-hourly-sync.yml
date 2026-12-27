@@ -1,0 +1,32 @@
+name: Hourly WAQI Air Quality Sync
+
+on:
+  schedule:
+    - cron: "5 * * * *" # Runs every hour at minute 5 (UTC)
+  workflow_dispatch:
+
+jobs:
+  sync-waqi:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run WAQI Solo Manahan sync
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          WAQI_API_TOKEN: ${{ secrets.WAQI_API_TOKEN }}
+        run: python -m app.services.waqi_sync

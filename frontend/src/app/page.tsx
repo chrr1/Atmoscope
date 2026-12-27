@@ -307,7 +307,7 @@ export default function DashboardPage() {
                   </p>
                   <p className="mt-0.5 font-bold text-slate-900">
                     {summary?.latest_pm10
-                      ? `${summary.latest_pm10.value} µg`
+                      ? `${summary.latest_pm10.value} ${summary.latest_pm10.unit}`
                       : "-"}
                   </p>
                 </div>

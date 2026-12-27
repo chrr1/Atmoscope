@@ -16,7 +16,8 @@ interface TrendChartProps {
   unit?: string;
 }
 
-export default function TrendChart({ data, unit = "µg/m³" }: TrendChartProps) {
+export default function TrendChart({ data, unit }: TrendChartProps) {
+  const displayUnit = unit || data[0]?.unit || "IAQI";
   const formatted = data.map((d) => ({
     date: new Date(d.measured_at).toLocaleDateString("id-ID", {
       day: "2-digit",
@@ -71,7 +72,7 @@ export default function TrendChart({ data, unit = "µg/m³" }: TrendChartProps) 
             }}
             itemStyle={{ color: "#34d399", fontWeight: 700 }}
             labelStyle={{ color: "#cbd5e1", marginBottom: "2px" }}
-            formatter={(val) => [`${val} ${unit}`, "Konsentrasi"]}
+            formatter={(val) => [`${val} ${displayUnit}`, "Nilai"]}
           />
           <Area
             type="stepAfter"

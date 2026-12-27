@@ -2,7 +2,7 @@ import csv
 import io
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
@@ -13,8 +13,24 @@ from app.core.database import get_db
 from app.core.deps import require_roles
 from app.models.analysis import AnalysisRun, PriorityResult
 from app.models.system import DataSyncLog, User
+from app.services.waqi_sync import sync_waqi_solo_manahan
 
 router = APIRouter(tags=["Admin & Reports"])
+
+
+@router.post("/admin/sync/waqi")
+def trigger_waqi_sync(
+    db: Session = Depends(get_db),
+    _: User = Depends(require_roles("administrator")),
+):
+    """Trigger live air quality sync from WAQI Solo Manahan station (Admin only)."""
+    ok, message, stats = sync_waqi_solo_manahan(db)
+    if not ok:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=message,
+        )
+    return {"status": "success", "message": message, "stats": stats}
 
 
 @router.get("/admin/sync-logs")

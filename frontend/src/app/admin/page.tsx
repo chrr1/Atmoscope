@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { Activity, ShieldAlert } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Activity, RefreshCw, ShieldAlert } from "lucide-react";
 import TopNav from "@/components/TopNav";
 import { apiFetch, getStoredUser, UserProfile } from "@/lib/api";
 
@@ -21,34 +21,97 @@ interface SyncLogItem {
 export default function AdminPage() {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [logs, setLogs] = useState<SyncLogItem[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  const [feedback, setFeedback] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
+
+  const loadLogs = useCallback(() => {
+    apiFetch<{ items: SyncLogItem[] }>("/admin/sync-logs")
+      .then((res) => setLogs(res.items))
+      .catch((err) =>
+        setFeedback({
+          type: "error",
+          text: err instanceof Error ? err.message : "Gagal memuat log",
+        })
+      );
+  }, []);
 
   useEffect(() => {
     const u = getStoredUser();
     setUser(u);
     if (u?.role === "administrator") {
-      apiFetch<{ items: SyncLogItem[] }>("/admin/sync-logs")
-        .then((res) => setLogs(res.items))
-        .catch((err) =>
-          setError(err instanceof Error ? err.message : "Gagal memuat log")
-        );
+      loadLogs();
     }
-  }, []);
+  }, [loadLogs]);
+
+  const handleSyncWaqi = async () => {
+    try {
+      setSyncing(true);
+      setFeedback(null);
+      const res = await apiFetch<{ status: string; message: string }>(
+        "/admin/sync/waqi",
+        { method: "POST" }
+      );
+      setFeedback({ type: "success", text: res.message });
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Gagal melakukan sinkronisasi",
+      });
+    } finally {
+      setSyncing(false);
+      loadLogs();
+    }
+  };
 
   return (
-    <div className="min-h-screen bg-[#f4f7f5] pb-12">
+    <div className="min-h-screen bg-[#f4f8fb] pb-12">
       <TopNav />
 
-      <main className="mx-auto mt-6 max-w-7xl px-3 sm:px-6">
-        <h1 className="text-2xl font-bold text-slate-900">
-          Admin Panel & Data Sync Logs
-        </h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Pemantauan sinkronisasi sumber data dan status integrasi backend.
-        </p>
+      <main className="mx-auto mt-6 max-w-[1400px] px-4 sm:px-6">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900">
+              Admin Panel & Data Sync Logs
+            </h1>
+            <p className="mt-1 text-sm text-slate-600">
+              Pemantauan sinkronisasi sumber data dan pemicu pengambilan data
+              live WAQI.
+            </p>
+          </div>
+
+          {user?.role === "administrator" && (
+            <button
+              onClick={handleSyncWaqi}
+              disabled={syncing}
+              className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-emerald-700 disabled:opacity-50"
+            >
+              <RefreshCw
+                className={`h-4 w-4 ${syncing ? "animate-spin" : ""}`}
+              />
+              {syncing
+                ? "Menyinkronkan WAQI..."
+                : "Sync Live WAQI (Solo Manahan)"}
+            </button>
+          )}
+        </div>
+
+        {feedback && (
+          <div
+            className={`mt-4 rounded-2xl border px-4 py-3 text-xs font-medium ${
+              feedback.type === "success"
+                ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+                : "border-rose-200 bg-rose-50 text-rose-800"
+            }`}
+          >
+            {feedback.text}
+          </div>
+        )}
 
         {user?.role !== "administrator" ? (
-          <div className="mt-6 flex items-center justify-between rounded-3xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-900">
+          <div className="mt-6 flex items-center justify-between rounded-2xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-900">
             <div className="flex items-center gap-2">
               <ShieldAlert className="h-5 w-5" />
               <span>Halaman ini khusus role Administrator.</span>
@@ -61,12 +124,7 @@ export default function AdminPage() {
             </Link>
           </div>
         ) : (
-          <div className="mt-6 overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-sm">
-            {error && (
-              <div className="bg-rose-50 px-6 py-3 text-xs text-rose-700">
-                {error}
-              </div>
-            )}
+          <div className="mt-6 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs">
             <div className="flex items-center gap-2 border-b border-slate-100 px-6 py-4">
               <Activity className="h-4 w-4 text-emerald-600" />
               <h2 className="text-base font-bold text-slate-900">
@@ -83,6 +141,7 @@ export default function AdminPage() {
                     <th className="px-6 py-3">Inserted</th>
                     <th className="px-6 py-3">Rejected</th>
                     <th className="px-6 py-3">Status</th>
+                    <th className="px-6 py-3">Catatan</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -104,9 +163,18 @@ export default function AdminPage() {
                         {log.records_rejected}
                       </td>
                       <td className="px-6 py-4">
-                        <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-bold uppercase text-emerald-700">
+                        <span
+                          className={`rounded-full px-2.5 py-1 text-xs font-bold uppercase ${
+                            log.status === "success"
+                              ? "bg-emerald-100 text-emerald-700"
+                              : "bg-rose-100 text-rose-700"
+                          }`}
+                        >
                           {log.status}
                         </span>
+                      </td>
+                      <td className="px-6 py-4 text-xs text-slate-500">
+                        {log.error_message || "Berhasil"}
                       </td>
                     </tr>
                   ))}
