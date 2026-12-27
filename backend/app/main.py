@@ -1,5 +1,4 @@
 import asyncio
-import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -31,10 +30,6 @@ async def _hourly_waqi_sync_loop() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    if os.getenv("VERCEL"):
-        yield
-        return
-
     task = asyncio.create_task(_hourly_waqi_sync_loop())
     try:
         yield
